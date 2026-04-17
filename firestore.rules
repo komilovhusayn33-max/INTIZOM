@@ -1,0 +1,37 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // Helper functions
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+    
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isValidUser(data) {
+      return data.name is string && data.name.size() > 0 && data.name.size() < 100 &&
+             data.email is string && data.email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$") &&
+             (data.phone == "" || (data.phone is string && data.phone.size() < 20)) &&
+             data.stats is map &&
+             data.stats.total is int &&
+             data.stats.completed is int &&
+             data.stats.failed is int &&
+             data.stats.percentage is int;
+    }
+
+    match /users/{userId} {
+      // Allow all authenticated users to read profiles for the community leaderboard
+      // Note: In a production app, PII like email/phone should be in a separate private collection.
+      allow read: if isAuthenticated();
+      
+      allow create: if isOwner(userId) && isValidUser(request.resource.data);
+      
+      allow update: if isOwner(userId) && isValidUser(request.resource.data);
+      
+      allow delete: if isOwner(userId);
+    }
+  }
+}
